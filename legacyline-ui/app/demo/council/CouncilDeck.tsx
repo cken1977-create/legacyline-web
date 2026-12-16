@@ -291,8 +291,11 @@ export default function CouncilDeck() {
   }, [n]);
 
   useEffect(() => {
-    const h = parseInt(window.location.hash.replace("#", ""), 10);
-    if (h >= 1 && h <= n) setI(h - 1);
+    // Deep link (#3 opens slide 3). Deferred so state isn't set synchronously in the effect.
+    const first = window.setTimeout(() => {
+      const h = parseInt(window.location.hash.replace("#", ""), 10);
+      if (h >= 1 && h <= n) setI(h - 1);
+    }, 0);
     const onHash = () => {
       const k = parseInt(window.location.hash.replace("#", ""), 10);
       if (k >= 1 && k <= n) setI(k - 1);
@@ -307,7 +310,7 @@ export default function CouncilDeck() {
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("hashchange", onHash); window.removeEventListener("keydown", onKey); };
+    return () => { window.clearTimeout(first); window.removeEventListener("hashchange", onHash); window.removeEventListener("keydown", onKey); };
   }, [n]);
 
   return (
