@@ -37,7 +37,7 @@ export default function WalkthroughHome() {
           Follow one person&apos;s record from her own phone to a BRSA evaluator&apos;s desk and out to a funder&apos;s report. Every screen is the real Kamili program running on sample data: tap through it yourself, or let the guide do it for you.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <StartWalk index={0} label="Start the guided walkthrough" primary />
+          <StartWalk index={0} label="Start the narrated walkthrough" primary />
           <span className="ao-meta">9 stops · about 10 minutes · works on a phone</span>
         </div>
         <p className="ao-body-2 mt-3" style={{ fontSize: 15 }}>Prefer to explore on your own? <Link className="ao-link" href="/demo">Pick any view</Link>.</p>

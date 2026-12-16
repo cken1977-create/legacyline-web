@@ -3,6 +3,13 @@
 // Guided walkthrough engine for the Kamili demo: a spotlight ring on the real screen plus a
 // coach card that says what's happening, who sees it, and what to tap. It advances on the
 // real tap (or Next), offers "Do it for me", and works on phones. Demo mode only.
+//
+// Narration: each step has a spoken clip (public/audio/walkthrough/step-NN.mp3, the same
+// ElevenLabs voice as the Vizionz Sankofa demo video). It starts when the visitor taps Start
+// (that tap unlocks sound), plays once per step, and stops when the step changes. The steps
+// themselves still wait for the visitor, so nothing advances on its own. Play/pause and mute
+// sit on the guide card. Some steps change the record in the address, which reloads the page;
+// the sound choice and whether the visitor paused are kept in sessionStorage across that reload.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { WALK, WALK_KEY, WALK_STOPS, type WalkAction, type WalkTarget } from "../../../lib/walkthrough";
@@ -69,7 +76,36 @@ async function runActions(actions: WalkAction[]) {
 
 export function startWalk(i = 0) {
   try { localStorage.setItem(WALK_KEY, JSON.stringify({ active: true, i })); } catch {}
+  try { sessionStorage.setItem(SOUND_KEY, JSON.stringify({ paused: false, unlocked: true })); } catch {}
+  // Start this step's clip inside the tap itself, so phones allow sound. The player below reuses it.
+  try {
+    const a = narrationElement();
+    const src = narrationSrc(i);
+    if (!a.src.endsWith(src)) { a.src = src; }
+    a.currentTime = 0;
+    try { a.muted = localStorage.getItem(MUTED_KEY) === "1"; } catch {}
+    a.play().catch(() => {});
+  } catch {}
   window.dispatchEvent(new CustomEvent("kamili:walk-start", { detail: i }));
+}
+
+const SOUND_KEY = "kamili-brsa-walk-sound";
+const MUTED_KEY = "kamili-brsa-walk-muted";
+export const narrationSrc = (i: number) => `/audio/walkthrough/step-${String(i + 1).padStart(2, "0")}.mp3`;
+
+// One audio element for the whole visit, first played from the Start tap.
+let sharedAudio: HTMLAudioElement | null = null;
+function narrationElement(): HTMLAudioElement {
+  if (!sharedAudio) { sharedAudio = new Audio(); sharedAudio.preload = "auto"; }
+  return sharedAudio;
+}
+
+function readSound(): { paused: boolean; unlocked: boolean } {
+  try { const s = JSON.parse(sessionStorage.getItem(SOUND_KEY) || "null"); if (s) return { paused: !!s.paused, unlocked: !!s.unlocked }; } catch {}
+  return { paused: false, unlocked: false };
+}
+function writeSound(paused: boolean, unlocked: boolean) {
+  try { sessionStorage.setItem(SOUND_KEY, JSON.stringify({ paused, unlocked })); } catch {}
 }
 
 function routeMatches(route: string) {
@@ -90,6 +126,15 @@ export default function Walkthrough() {
   const [mini, setMini] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [needsTap, setNeedsTap] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const userPaused = useRef(false);
+  const [pausedByUser, setPausedByUser] = useState(false);
+  const unlocked = useRef(false);
   const scrolledFor = useRef<string>("");
   const restored = useRef(false);
   const step = WALK[Math.min(i, WALK.length - 1)];
@@ -108,6 +153,68 @@ export default function Walkthrough() {
     return () => { clearTimeout(restore); window.removeEventListener("kamili:walk-start", onStart); window.removeEventListener("resize", onResize); };
   }, []);
   useEffect(() => { if (!restored.current) return; try { localStorage.setItem(WALK_KEY, JSON.stringify({ active, i })); } catch {} }, [active, i]);
+
+  // Sound preferences: mute is remembered on this device; pause survives a reload within the visit.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { setMuted(localStorage.getItem(MUTED_KEY) === "1"); } catch {}
+      const s = readSound();
+      userPaused.current = s.paused; setPausedByUser(s.paused);
+      unlocked.current = s.unlocked;
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => { try { localStorage.setItem(MUTED_KEY, muted ? "1" : "0"); } catch {} if (audioRef.current) audioRef.current.muted = muted; }, [muted]);
+
+  // One clip per step.
+  useEffect(() => {
+    if (!active) { audioRef.current?.pause(); audioRef.current = null; return; }
+    const a = narrationElement();
+    const src = narrationSrc(i);
+    const startedByTap = a.src.endsWith(src) && !a.paused;
+    if (!a.src.endsWith(src)) { a.pause(); a.src = src; }
+    a.muted = muted;
+    audioRef.current = a;
+    a.onplay = () => { if (audioRef.current === a) { setPlaying(true); setNeedsTap(false); unlocked.current = true; } };
+    a.onpause = () => { if (audioRef.current === a) setPlaying(false); };
+    a.onended = () => { if (audioRef.current === a) { setPlaying(false); setEnded(true); setProgress(1); } };
+    a.ontimeupdate = () => { if (audioRef.current === a && a.duration) setProgress(Math.min(1, a.currentTime / a.duration)); };
+    const reset = setTimeout(() => { setEnded(false); setProgress(0); setNeedsTap(false); setPlaying(false); }, 0);
+    const t = setTimeout(() => {
+      if (audioRef.current !== a || userPaused.current || startedByTap) return;
+      a.play().then(() => { unlocked.current = true; }).catch(() => { if (audioRef.current === a) setNeedsTap(true); });
+    }, 450);
+    if (startedByTap) setTimeout(() => { if (audioRef.current === a) setPlaying(!a.paused); }, 0);
+    // Preload the next clip so it starts promptly.
+    let next: HTMLAudioElement | null = null;
+    if (i + 1 < WALK.length) { next = new Audio(); next.preload = "auto"; next.src = narrationSrc(i + 1); }
+    return () => {
+      clearTimeout(t); clearTimeout(reset);
+      a.onplay = a.onpause = a.onended = a.ontimeupdate = null;
+      // Leaving the start step right away: keep the clip the Start tap began.
+      a.pause();
+      if (audioRef.current === a) audioRef.current = null;
+      if (next) next.src = "";
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, i]);
+
+  function toggleVoice() {
+    const a = audioRef.current;
+    if (!a) return;
+    if (a.paused) {
+      if (a.ended) a.currentTime = 0;
+      userPaused.current = false; setPausedByUser(false);
+      writeSound(false, true);
+      setEnded(false);
+      a.play().catch(() => setNeedsTap(true));
+    } else {
+      userPaused.current = true; setPausedByUser(true);
+      writeSound(true, true);
+      a.pause();
+    }
+  }
+  function toggleMute() { setMuted((m) => !m); }
 
   const go = useCallback((n: number) => {
     scrolledFor.current = "";
@@ -212,10 +319,29 @@ export default function Walkthrough() {
             </p>
             <div style={{ display: "flex", gap: 6 }}>
               <button type="button" onClick={() => setMini(true)} style={btnGhostSm}>Hide</button>
-              <button type="button" onClick={() => { setActive(false); setI(0); }} style={btnGhostSm} aria-label="Exit the walkthrough">Exit</button>
+              <button type="button" onClick={() => { audioRef.current?.pause(); setActive(false); setI(0); }} style={btnGhostSm} aria-label="Exit the walkthrough">Exit</button>
             </div>
           </div>
           <div style={{ height: 4, background: "rgba(244,239,230,.18)", borderRadius: 4, marginTop: 8 }}><div style={{ width: pct + "%", height: 4, background: "#C8A84B", borderRadius: 4 }} /></div>
+          <div data-walk-narration="" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+            <button type="button" onClick={toggleVoice} aria-label={playing ? "Pause narration" : "Play narration"} title={playing ? "Pause narration" : "Play narration"}
+              style={{ ...iconBtn, background: "#C8A84B", color: "#1A3A5C", border: "1px solid #C8A84B" }}>
+              {playing ? <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3.5" height="12" rx="1" fill="currentColor" /><rect x="8.5" y="1" width="3.5" height="12" rx="1" fill="currentColor" /></svg>
+                : <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>}
+            </button>
+            <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute narration" : "Mute narration"} aria-pressed={muted} title={muted ? "Unmute narration" : "Mute narration"} style={iconBtn}>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor" />
+                {muted ? <><path d="m22 9-6 6" /><path d="m16 9 6 6" /></> : <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M19 5a10 10 0 0 1 0 14" /></>}
+              </svg>
+            </button>
+            <div aria-hidden="true" style={{ flex: 1, height: 4, background: "rgba(244,239,230,.18)", borderRadius: 4, minWidth: 30 }}>
+              <div style={{ width: `${Math.round(progress * 100)}%`, height: 4, background: muted ? "rgba(244,239,230,.45)" : "#C8A84B", borderRadius: 4, transition: "width .2s linear" }} />
+            </div>
+            <span aria-live="polite" style={{ fontSize: 11.5, color: needsTap ? "#C8A84B" : "rgba(244,239,230,.8)", whiteSpace: "nowrap", fontWeight: needsTap ? 600 : 400 }}>
+              {muted ? "Muted" : needsTap ? "Tap play to hear" : playing ? "Narration" : ended ? "Narration done" : pausedByUser ? "Paused" : "Narration"}
+            </span>
+          </div>
           <h2 style={{ margin: "10px 0 0", fontSize: phone ? 18 : 20, lineHeight: 1.25, fontWeight: 600, color: "#FFFFFF" }}>{step.title}</h2>
           {step.who && <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "#C8A84B" }}>Who sees this: <span style={{ color: "#F4EFE6" }}>{step.who}</span></p>}
           <p style={{ margin: "8px 0 0", fontSize: phone ? 14 : 15, lineHeight: 1.5 }}>{step.body}</p>
@@ -226,7 +352,7 @@ export default function Walkthrough() {
               {step.doIt && <button type="button" onClick={doIt} disabled={busy} style={btnGold}>{busy ? "Working…" : "Do it for me"}</button>}
               {step.advance === "next" && (
                 isLast
-                  ? <button type="button" onClick={() => { setActive(false); setI(0); }} style={btnGold}>Finish</button>
+                  ? <button type="button" onClick={() => { audioRef.current?.pause(); setActive(false); setI(0); }} style={btnGold}>Finish</button>
                   : <button type="button" onClick={() => go(i + 1)} style={btnGold} autoFocus>{i === 0 ? "Start" : "Next"}</button>
               )}
               {step.advance !== "next" && !step.doIt && <button type="button" onClick={() => go(i + 1)} style={btnGhost}>Skip</button>}
@@ -243,3 +369,4 @@ const btnBase: React.CSSProperties = { borderRadius: 999, padding: "9px 16px", f
 const btnGold: React.CSSProperties = { ...btnBase, background: "#C8A84B", color: "#1A3A5C", border: "1px solid #C8A84B" };
 const btnGhost: React.CSSProperties = { ...btnBase, background: "transparent", color: "#F4EFE6", border: "1px solid rgba(244,239,230,.5)" };
 const btnGhostSm: React.CSSProperties = { ...btnGhost, padding: "3px 10px", fontSize: 12, fontWeight: 500 };
+const iconBtn: React.CSSProperties = { width: 36, height: 36, borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", background: "transparent", color: "#F4EFE6", border: "1px solid rgba(244,239,230,.5)", padding: 0, flex: "0 0 auto" };
