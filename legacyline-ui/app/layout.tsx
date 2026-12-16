@@ -4,6 +4,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from "next/font/google";
 import { BRAND } from "../lib/brand";
 import { isDemoMode } from "../lib/demo-mode";
 import DemoChrome from "./_components/demo/DemoChrome";
+import Walkthrough from "./_components/demo/Walkthrough";
 
 const serif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-serif", weight: ["400", "600", "700"], style: ["normal", "italic"], display: "swap" });
 const sans = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-plex-sans", weight: ["400", "500", "600"], display: "swap" });
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </div>
         {isDemoMode() && <DemoChrome />}
         <div className="relative">{children}</div>
+        {isDemoMode() && <Walkthrough />}
       </body>
     </html>
   );

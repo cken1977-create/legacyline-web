@@ -19,8 +19,8 @@ export default function TrainingPage() {
         <h1 className="ao-h1 mt-2">How evaluators are trained and certified</h1>
         <p className="ao-body-2 mt-3" style={{ fontSize: 16, maxWidth: 720 }}>Eight modules. Each one has a core rule, the protocols it covers, the key ideas to master, and ten exam questions. One real question per module is shown here; the full exam is only given inside the evaluator portal.</p>
 
-        <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" style={{ listStyle: "none", padding: 0 }}>
-          {CERT_STAGES.map((s, i) => <li key={s.name} className="ao-card p-4"><span className="ao-mono ao-meta">Stage {i + 1}</span><p className="mt-1" style={{ fontWeight: 600 }}>{s.name}</p><p className="ao-body-2 mt-1">{s.text}</p></li>)}
+        <ol id="walk-stages" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" style={{ listStyle: "none", padding: 0 }}>
+          {CERT_STAGES.map((s, i) => <li key={s.name} className="ao-card p-4"><span className="ao-mono ao-meta">Stage {i + 1}</span><p className="mt-1" style={{ fontWeight: 600 }}>{s.name}</p><p className="ao-body-2 mt-1">{s.text}</p><p className="ao-meta mt-2" style={{ fontWeight: 600, color: s.automated ? "var(--pine)" : "var(--ochre, #8a5a00)" }}>{s.automated ? "Runs in the evaluator portal today" : "Written policy · not automated yet"}</p></li>)}
         </ol>
         <p className="ao-meta mt-2">Source: {CERT_SOURCE}. Annual renewal: program rule adopted Oct 2026.</p>
 

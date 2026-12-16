@@ -122,10 +122,10 @@ export const RUBRIC_SOURCE = "BRSA Evaluator Study Guide: Protocol Index, Module
 
 // ── Evaluator certification ────────────────────────────────────────────────
 export const CERT_STAGES = [
-  { name: "Doctrine training", text: "Study all 8 BRSA doctrine modules." },
-  { name: "Knowledge assessment", text: "80-question exam, 10 per module. Pass with 80% (64 of 80) and at least 8 of 10 in each module." },
-  { name: "Supervised practicum", text: "Evaluations under a certified Senior Evaluator before working alone." },
-  { name: "Annual recertification", text: "Certification lasts one year. Evaluators recertify every year (and whenever the standard changes). Lapsed evaluators can't sign off reviews." },
+  { name: "Doctrine training", automated: true, text: "Study all 8 BRSA doctrine modules." },
+  { name: "Knowledge assessment", automated: true, text: "80-question exam, 10 per module. Pass with 80% (64 of 80) and at least 8 of 10 in each module." },
+  { name: "Supervised practicum", automated: false, text: "Evaluations under a certified Senior Evaluator before working alone." },
+  { name: "Annual recertification", automated: false, text: "Certification lasts one year. Evaluators recertify every year (and whenever the standard changes). Lapsed evaluators can't sign off reviews." },
 ];
 export const CERT_SOURCE = "BRSA Platform (Apr 2026), Evaluator Study Guide passing standard, Evaluator Certification Doctrine Art. VII";
 

@@ -61,6 +61,7 @@ export function isDemoMode(env: Record<string, string | undefined> = process.env
 export type DemoRole = { key: string; label: string; href: string; blurb: string };
 
 export const DEMO_ROLES: DemoRole[] = [
+  { key: "walk", label: "Guided walkthrough", href: "/demo/walkthrough", blurb: "Kamili and BRSA, hand in hand: one person's record from her phone to a BRSA evaluator's desk, step by step." },
   { key: "pilots", label: "Pilot overview", href: "/demo/pilots", blurb: "Every pilot organization at a glance, against its checkpoint targets. Counts only." },
   { key: "person", label: "Person", href: "/app/demo", blurb: "A participant's own readiness record: score, areas, what's still missing." },
   { key: "staff", label: "Program staff", href: "/demo/desk", blurb: "The Program Desk: everyone in the program, where each person stands." },
